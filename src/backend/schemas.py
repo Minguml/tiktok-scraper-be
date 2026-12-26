@@ -1,7 +1,7 @@
 from datetime import date
 from typing import Literal, Optional
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, SecretStr, field_validator, model_validator
 
 from . import config
 
@@ -47,6 +47,26 @@ class JobCreate(BaseModel):
         if not p["keywords"] and self.source == "keyword":
             p["keywords"] = self.query
         return p
+
+
+class AddAccountRequest(BaseModel):
+    # The allowed characters also keep quotes out: pytok builds its SQL from the username.
+    username: str = Field(max_length=254, pattern=r"^[A-Za-z0-9._+\-@]+$",
+                          description="What you type into TikTok to sign in: email or username.")
+    password: Optional[SecretStr] = Field(default=None, max_length=256,
+                                          description="Needed unless `manual`. pytok stores it in ~/.pytok.")
+    manual: bool = Field(default=False, description="Sign in by hand in the browser window; no password is stored.")
+
+    @field_validator("username", mode="before")
+    @classmethod
+    def _strip(cls, v):
+        return v.strip() if isinstance(v, str) else v
+
+    @model_validator(mode="after")
+    def _password_needed(self):
+        if not self.manual and not (self.password and self.password.get_secret_value()):
+            raise ValueError("Enter the password, or choose to sign in by hand")
+        return self
 
 
 class LoginRequest(BaseModel):

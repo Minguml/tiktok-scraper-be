@@ -16,15 +16,16 @@ from contextlib import asynccontextmanager
 from typing import Callable, Iterable, Iterator, Literal, Optional
 
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 
 from . import analysis, claude_cli, config, db, events
-from .account import LoginManager
+from .account import LoginManager, NewAccount
 from .analysis import Analyzer
 from .claude_cli import ClaudeError
-from .schemas import ClaudeAsk, ClaudeAuto, ClaudeSettings, JobCreate, LoginRequest
+from .schemas import AddAccountRequest, ClaudeAsk, ClaudeAuto, ClaudeSettings, JobCreate, LoginRequest
 from .worker import JobRunner
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -94,6 +95,13 @@ async def security(request: Request, call_next):
     return await call_next(request)
 
 
+@app.exception_handler(RequestValidationError)
+async def validation_error(request: Request, exc: RequestValidationError):
+    """FastAPI's usual 422 without `input`, which would echo a submitted password."""
+    detail = [{k: e[k] for k in ("type", "loc", "msg")} for e in exc.errors()]
+    return JSONResponse({"detail": detail}, status_code=422)
+
+
 def _job_or_404(job_id: int) -> dict:
     job = db.get_job(job_id)
     if job is None:
@@ -112,6 +120,18 @@ async def health():
 @app.get("/account")
 async def account_status():
     """The TikTok account from the pytok pool, and the state of the last re-login."""
+    return await login_manager.snapshot()
+
+
+@app.post("/account", status_code=202)
+async def add_account(body: AddAccountRequest):
+    """
+    Add a TikTok account and sign it in, the same way as POST /account/login. It
+    replaces the current account once signed in. Poll GET /account.
+    """
+    password = body.password.get_secret_value() if body.password and not body.manual else None
+    if not login_manager.start(manual=body.manual, new=NewAccount(body.username, password, body.manual)):
+        raise HTTPException(409, "A login is already running")
     return await login_manager.snapshot()
 
 

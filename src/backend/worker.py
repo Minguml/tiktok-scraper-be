@@ -58,8 +58,8 @@ async def open_pytok() -> tuple[Session, Callable[[], Awaitable[None]]]:
     except Exception as ex:
         if type(ex).__name__ == "NoAccountError":
             raise NoAccountError(
-                "No free TikTok account in the pytok pool. Log one in with "
-                "`uv run python -m pytok.accounts.cli login --username <email>`."
+                "No TikTok account is signed in. Add one or log in again with the account "
+                "button at the top right of the web app."
             ) from ex
         raise
     await api.__aenter__()

@@ -41,7 +41,7 @@ CORS_ORIGINS = _list("TT_BACKEND_CORS_ORIGINS", "http://localhost:3000,http://12
 ALLOWED_HOSTS = _list("TT_BACKEND_ALLOWED_HOSTS", "localhost,127.0.0.1,[::1]")
 ALLOW_REMOTE = _bool("TT_BACKEND_ALLOW_REMOTE", False)
 
-# The pytok pool account to scrape with (the login you gave `accounts.cli add`).
+# The pytok pool account to scrape with (the email or username it was added with).
 # Empty: use whichever account the pool has available. There is one account for
 # now, so both behave the same.
 ACCOUNT = os.getenv("TT_BACKEND_ACCOUNT") or None

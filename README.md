@@ -16,8 +16,14 @@ uv run backend            # http://127.0.0.1:8000, try it at /docs
 Run one process only (no `--workers`). There is one TikTok account and one
 browser, and a single worker runs jobs one at a time.
 
-The account has to be logged in to pytok's pool once (see `.env.example`). If
-the server was killed mid-job it frees the account on the next start. A job
+Add the TikTok account from the web app: **Log in to TikTok** at the top right,
+or `POST /account`. A TikTok window opens on this computer and signs in with the
+password you gave, or you sign in there by hand. Only an account that signed in
+is kept. There is one account, so adding another replaces the current one, once
+the new one is signed in. pytok stores a typed password unencrypted in
+`~/.pytok/accounts.db`; signing in by hand stores no password.
+
+If the server was killed mid-job it frees the account on the next start. A job
 that was running then is queued again.
 
 When TikTok expires the session, log in again from the web app (the account
@@ -81,6 +87,7 @@ Claude Code, the `claude` command on this computer, and shows the answer.
 | `GET /jobs/{id}/claude/answer.md` | Download the latest answer as Markdown |
 | `PUT /jobs/{id}/claude/auto` | `{"enabled": true}`: send when done, until it has been sent |
 | `GET /account` | The pool account (handle, `active`, pytok's error) and the state of the last re-login |
+| `POST /account` | Body `{"username": "…", "password": "…", "manual": false}`. Add an account and sign it in, replacing the current one; poll `GET /account`. `manual` needs no password. 409 if a login is running. |
 | `POST /account/login` | Body `{"manual": false}`. Pause jobs and sign in again in a visible browser; poll `GET /account`. 409 if one is running. |
 | `POST /account/login/cancel` | Stop a running login; jobs carry on with the old session |
 
