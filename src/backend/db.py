@@ -78,6 +78,15 @@ CREATE TABLE IF NOT EXISTS settings (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL                -- JSON
 );
+
+-- Named settings for the new-job form.
+CREATE TABLE IF NOT EXISTS presets (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL UNIQUE,
+    settings TEXT NOT NULL,            -- JSON, see schemas.JobSettings
+    created_at REAL NOT NULL,
+    updated_at REAL NOT NULL
+);
 """
 
 # Columns added after the first release, for databases created before them.
@@ -210,6 +219,44 @@ def set_setting(key: str, value: Any) -> None:
         "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
         (key, json.dumps(value, ensure_ascii=False)),
     )
+
+
+# ------------------------------------------------------------------ presets
+
+
+def _preset(row: Optional[sqlite3.Row]) -> Optional[dict]:
+    return {**dict(row), "settings": json.loads(row["settings"])} if row else None
+
+
+def list_presets() -> list[dict]:
+    # Sorted here because SQLite only folds the case of ASCII letters.
+    rows = conn().execute("SELECT * FROM presets").fetchall()
+    return sorted((_preset(r) for r in rows), key=lambda p: p["name"].casefold())
+
+
+def get_preset(preset_id: int) -> Optional[dict]:
+    return _preset(conn().execute("SELECT * FROM presets WHERE id = ?", (preset_id,)).fetchone())
+
+
+def create_preset(name: str, settings: dict) -> dict:
+    now = time.time()
+    cur = conn().execute(
+        "INSERT INTO presets (name, settings, created_at, updated_at) VALUES (?, ?, ?, ?)",
+        (name, json.dumps(settings, ensure_ascii=False), now, now),
+    )
+    return get_preset(cur.lastrowid)
+
+
+def update_preset(preset_id: int, name: str, settings: dict) -> dict:
+    conn().execute(
+        "UPDATE presets SET name = ?, settings = ?, updated_at = ? WHERE id = ?",
+        (name, json.dumps(settings, ensure_ascii=False), time.time(), preset_id),
+    )
+    return get_preset(preset_id)
+
+
+def delete_preset(preset_id: int) -> None:
+    conn().execute("DELETE FROM presets WHERE id = ?", (preset_id,))
 
 
 # ------------------------------------------------------------------ videos

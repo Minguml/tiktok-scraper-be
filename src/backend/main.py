@@ -25,7 +25,7 @@ from . import analysis, claude_cli, config, db, events
 from .account import LoginManager, NewAccount
 from .analysis import Analyzer
 from .claude_cli import ClaudeError
-from .schemas import AddAccountRequest, ClaudeAsk, ClaudeAuto, ClaudeSettings, JobCreate, LoginRequest
+from .schemas import AddAccountRequest, ClaudeAsk, ClaudeAuto, ClaudeSettings, JobCreate, LoginRequest, PresetSave
 from .worker import JobRunner
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -220,6 +220,45 @@ async def job_videos(job_id: int, offset: int = 0, limit: int = 50):
     _job_or_404(job_id)
     items, total = db.list_job_videos(job_id, offset=max(offset, 0), limit=min(max(limit, 1), 500))
     return {"items": items, "total": total, "offset": offset, "limit": limit}
+
+
+def _preset_or_404(preset_id: int) -> dict:
+    preset = db.get_preset(preset_id)
+    if preset is None:
+        raise HTTPException(404, "Preset not found")
+    return preset
+
+
+def _check_preset_name(name: str, own_id: Optional[int] = None) -> None:
+    for p in db.list_presets():
+        if p["id"] != own_id and p["name"].casefold() == name.casefold():
+            raise HTTPException(409, f'There is already a preset called "{p["name"]}"')
+
+
+@app.get("/presets")
+async def list_presets():
+    """Saved settings for the new-job form, by name."""
+    return db.list_presets()
+
+
+@app.post("/presets", status_code=201)
+async def create_preset(body: PresetSave):
+    _check_preset_name(body.name)
+    return db.create_preset(body.name, body.settings.model_dump(mode="json"))
+
+
+@app.put("/presets/{preset_id}")
+async def update_preset(preset_id: int, body: PresetSave):
+    _preset_or_404(preset_id)
+    _check_preset_name(body.name, own_id=preset_id)
+    return db.update_preset(preset_id, body.name, body.settings.model_dump(mode="json"))
+
+
+@app.delete("/presets/{preset_id}")
+async def delete_preset(preset_id: int):
+    _preset_or_404(preset_id)
+    db.delete_preset(preset_id)
+    return {"ok": True}
 
 
 @app.get("/videos/{video_id}")

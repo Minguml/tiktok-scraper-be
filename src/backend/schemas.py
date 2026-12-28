@@ -1,3 +1,4 @@
+import unicodedata
 from datetime import date
 from typing import Literal, Optional
 
@@ -6,9 +7,11 @@ from pydantic import BaseModel, Field, SecretStr, field_validator, model_validat
 from . import config
 
 
-class JobCreate(BaseModel):
+class JobSettings(BaseModel):
+    """What a preset stores: a job's settings, where the search term and the limits may be left empty."""
+
     source: Literal["keyword", "hashtag"] = Field(description="Find videos by TikTok search or by hashtag.")
-    query: str = Field(min_length=1, max_length=200, description="Search term, or hashtag name (with or without #).")
+    query: str = Field(default="", max_length=200, description="Search term, or hashtag name (with or without #).")
 
     # Filter. Empty keywords: for a keyword job the query words are used, for a
     # hashtag job there is no keyword check.
@@ -20,26 +23,38 @@ class JobCreate(BaseModel):
     min_views: Optional[int] = Field(default=None, ge=0, description="Empty means no minimum.")
 
     # Limits.
-    max_videos: int = Field(default_factory=lambda: config.DEFAULT_MAX_VIDEOS, ge=1, le=5000,
-                            description="How many videos to look at before stopping.")
+    max_videos: Optional[int] = Field(default=None, ge=1, le=5000,
+                                      description="How many videos to look at before stopping.")
     max_results: Optional[int] = Field(default=None, ge=1, description="Stop early after this many matches.")
 
     include_comments: bool = True
-    comment_limit: int = Field(default_factory=lambda: config.DEFAULT_COMMENT_LIMIT, ge=1, le=5000,
-                               description="Per video; replies count toward it.")
+    comment_limit: Optional[int] = Field(default=None, ge=1, le=5000,
+                                         description="Per video; replies count toward it.")
 
     ask_claude: bool = Field(default=False, description="When the job is done, send its comments to Claude Code "
                                                         "with the saved prompt.")
 
     @model_validator(mode="after")
-    def _check(self) -> "JobCreate":
+    def _check_settings(self):
         self.query = self.query.strip()
+        if self.date_from and self.date_to and self.date_from > self.date_to:
+            raise ValueError("date_from is after date_to")
+        return self
+
+
+class JobCreate(JobSettings):
+    query: str = Field(min_length=1, max_length=200, description="Search term, or hashtag name (with or without #).")
+    max_videos: int = Field(default_factory=lambda: config.DEFAULT_MAX_VIDEOS, ge=1, le=5000,
+                            description="How many videos to look at before stopping.")
+    comment_limit: int = Field(default_factory=lambda: config.DEFAULT_COMMENT_LIMIT, ge=1, le=5000,
+                               description="Per video; replies count toward it.")
+
+    @model_validator(mode="after")
+    def _check_query(self):
         if self.source == "hashtag":
             self.query = self.query.lstrip("#").strip()
         if not self.query:
             raise ValueError("query is empty")
-        if self.date_from and self.date_to and self.date_from > self.date_to:
-            raise ValueError("date_from is after date_to")
         return self
 
     def params(self) -> dict:
@@ -47,6 +62,17 @@ class JobCreate(BaseModel):
         if not p["keywords"] and self.source == "keyword":
             p["keywords"] = self.query
         return p
+
+
+class PresetSave(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    settings: JobSettings
+
+    @field_validator("name", mode="before")
+    @classmethod
+    def _clean_name(cls, v):
+        # NFC, so an accent typed as a separate character doesn't make a second "same" name.
+        return unicodedata.normalize("NFC", " ".join(v.split())) if isinstance(v, str) else v
 
 
 class AddAccountRequest(BaseModel):

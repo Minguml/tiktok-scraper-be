@@ -73,6 +73,7 @@ Claude Code, the `claude` command on this computer, and shows the answer.
 | `GET /jobs/events` | Server-sent events with live job updates |
 | `POST /jobs/{id}/pause` · `/resume` · `/cancel` | A resumed job walks its listing again and skips videos it already saved |
 | `DELETE /jobs/{id}` | Also deletes videos no other job found |
+| `GET\|POST /presets`, `PUT\|DELETE /presets/{id}` | Saved settings for the new-job form: `{"name": "...", "settings": {...}}`, where `settings` is a `POST /jobs` body whose `query` and limits may be empty. 409 if the name is taken. |
 | `GET /jobs/{id}/videos?offset=&limit=` | Matched videos, in the order found |
 | `GET /videos/{id}` | One video with all its comments and replies |
 | `GET /videos/{id}/comments?offset=&limit=` | A page of top-level comments, oldest first, each with its `replies` |
@@ -114,7 +115,7 @@ and how to change it are in `src/backend/filters.py`.
 
 ## Files
 
-`data/scraper.db` (git-ignored) holds jobs, videos and comments. A video found
+`data/scraper.db` (git-ignored) holds jobs, videos, comments and presets. A video found
 by several jobs is stored once and its stats are refreshed each time. Comments
 belong to the video, so they are stored once too and refreshed whenever a job
 fetches them again. `comments_fetched_at` on a video says when its last comment
